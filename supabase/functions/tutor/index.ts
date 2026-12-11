@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
     let r = await callAnthropic({
       model,
       max_tokens: 2500,
-      thinking: { type: "disabled" },
+      thinking: { type: "between_tools" },
       system: SYSTEM,
       messages: [{ role: "user", content: userMsg }],
     });
@@ -102,7 +102,8 @@ Deno.serve(async (req) => {
     if (r.status === 400) {
       r = await callAnthropic({
         model,
-        max_tokens: 8000,
+        max_tokens: 2500,
+        output_config: { effort: "low" },
         system: SYSTEM,
         messages: [{ role: "user", content: userMsg }],
       });
