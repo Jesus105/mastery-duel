@@ -1,5 +1,8 @@
 project_id = "zbjrksgvjkyekyciyppq"
 
+[functions.onboard]
+verify_jwt = true
+
 [functions.tutor]
 verify_jwt = true
 

@@ -43,7 +43,7 @@ async function scrapeUrl(url: string): Promise<{ text: string; title?: string; v
           }
         }
       } catch {
-        // fallback to next endpoint or plain fetch
+        // fallback
       }
     }
   }
@@ -85,6 +85,10 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const kind = body.kind as "url" | "pdf" | "text";
+    const courseId = typeof body.course_id === "string" && body.course_id ? body.course_id : null;
+    const category =
+      body.category === "exam_sample" || body.category === "syllabus" ? body.category : "material";
+
     let rawText = typeof body.text === "string" ? body.text.trim() : "";
     let title = typeof body.title === "string" ? body.title.trim() : "";
     const url = typeof body.url === "string" ? body.url.trim() : null;
@@ -98,7 +102,12 @@ Deno.serve(async (req) => {
       via = scraped.via;
     }
 
-    if (!title) title = url || "Apuntes sin título";
+    if (!title) {
+      title =
+        category === "exam_sample"
+          ? "Examen muestra del profesor"
+          : url || "Material de estudio";
+    }
     if (rawText.length < 50) {
       return json({ error: "El contenido es demasiado corto (mínimo 50 caracteres)." }, 400);
     }
@@ -108,12 +117,19 @@ Deno.serve(async (req) => {
 
     const { data: source, error: srcErr } = await supabase
       .from("sources")
-      .insert({ title, kind, url, chunk_count: 0 })
+      .insert({
+        course_id: courseId,
+        title,
+        kind,
+        category,
+        url,
+        chunk_count: 0,
+      })
       .select()
       .single();
 
     if (srcErr || !source) {
-      return json({ error: srcErr?.message || "No se pudo guardar la fuente" }, 400);
+      return json({ error: srcErr?.message || "No se pudo guardar el contenido." }, 400);
     }
 
     const rows: { source_id: string; content: string; embedding: number[] }[] = [];
@@ -135,6 +151,7 @@ Deno.serve(async (req) => {
     return json({
       source_id: source.id,
       title,
+      category,
       chunks: rows.length,
       via,
     });
