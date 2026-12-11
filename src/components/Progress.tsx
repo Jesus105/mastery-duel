@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { computeScores, renderBar, AttemptRow } from '../lib/scoring';
 import { review, Grade } from '../lib/sm2';
+import { Course } from '../types';
 
 interface CardRow {
   id: number;
+  course_id: string | null;
   topic: string;
   prompt: string;
   answer: string;
@@ -15,6 +17,10 @@ interface CardRow {
   due: string;
 }
 
+interface Props {
+  course: Course | null;
+}
+
 function todayISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
@@ -22,7 +28,8 @@ function todayISO(): string {
   ).padStart(2, '0')}`;
 }
 
-export default function Progress() {
+export default function Progress({ course }: Props) {
+  const [scope, setScope] = useState<'course' | 'all'>('course');
   const [attempts, setAttempts] = useState<AttemptRow[]>([]);
   const [dueCards, setDueCards] = useState<CardRow[]>([]);
   const [allCardsCount, setAllCardsCount] = useState(0);
@@ -31,14 +38,19 @@ export default function Progress() {
 
   async function loadData() {
     setLoading(true);
-    const [{ data: att }, { data: cards }] = await Promise.all([
-      supabase
-        .from('attempts')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(500),
-      supabase.from('cards').select('*').order('due', { ascending: true }),
-    ]);
+    let attQ = supabase
+      .from('attempts')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(500);
+    let cardQ = supabase.from('cards').select('*').order('due', { ascending: true });
+
+    if (scope === 'course' && course?.id) {
+      attQ = attQ.eq('course_id', course.id);
+      cardQ = cardQ.eq('course_id', course.id);
+    }
+
+    const [{ data: att }, { data: cards }] = await Promise.all([attQ, cardQ]);
 
     if (att) setAttempts(att as AttemptRow[]);
     if (cards) {
@@ -52,7 +64,7 @@ export default function Progress() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [course?.id, scope]);
 
   async function gradeCard(card: CardRow, grade: Grade) {
     const next = review(card, grade);
@@ -74,11 +86,38 @@ export default function Progress() {
   const activeCard = dueCards[0];
 
   if (loading) {
-    return <div className="card">Cargando tu Skill Map y tarjetas SM-2…</div>;
+    return <div className="card">Cargando tu progreso y tarjetas de repaso…</div>;
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {course && (
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+            Mostrando progreso de:{' '}
+            <strong style={{ color: 'var(--text)' }}>
+              {scope === 'course' ? course.title : 'Todos mis cursos'}
+            </strong>
+          </span>
+          <div className="row">
+            <button
+              type="button"
+              className={`btn btn-sm ${scope === 'course' ? 'btn-primary' : ''}`}
+              onClick={() => setScope('course')}
+            >
+              Este curso
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${scope === 'all' ? 'btn-primary' : ''}`}
+              onClick={() => setScope('all')}
+            >
+              Todos los cursos
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="stats-strip" style={{ marginBottom: 0 }}>
         <div className="stat-card">
           <div className="stat-label">Readiness Index</div>
@@ -102,7 +141,7 @@ export default function Progress() {
         <h3 style={{ margin: '0 0 10px' }}>🗺️ Skill Map (0–5)</h3>
         {summary.topics.length === 0 ? (
           <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-            Responde tu primera pregunta en la pestaña ⚔️ Duelo para construir tu Skill Map.
+            Responde tu primera pregunta trampa para ver cómo sube tu dominio por tema.
           </p>
         ) : (
           <div>
@@ -126,7 +165,7 @@ export default function Progress() {
 
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>🧠 Repaso espaciado SM-2</h3>
+          <h3 style={{ margin: 0 }}>🧠 Repaso inteligente (SM-2)</h3>
           <span className="badge">
             {dueCards.length} pendientes hoy · {allCardsCount} en total
           </span>
@@ -135,13 +174,13 @@ export default function Progress() {
         {!activeCard ? (
           <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
             {allCardsCount === 0
-              ? 'Cuando falles una pregunta trampa, se creará automáticamente una tarjeta SM-2 aquí.'
-              : '¡Al día! No tienes tarjetas vencidas hoy. Vuelve mañana para reforzar la retención.'}
+              ? 'Cada vez que caigas en una trampa, crearemos aquí una tarjeta de repaso automática.'
+              : '¡Al día! No tienes tarjetas pendientes hoy.'}
           </p>
         ) : (
           <div
             style={{
-              background: '#11141c',
+              background: '#0d121a',
               border: '1px solid var(--border)',
               borderRadius: 12,
               padding: 16,

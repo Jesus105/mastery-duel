@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { Course, Mode } from '../types';
 
-type Mode = 'exam' | 'career' | 'hobby';
 type Difficulty = 'normal' | 'dificil';
 
 interface TutorQuestion {
@@ -15,24 +15,26 @@ interface TutorQuestion {
   citations: string[];
   card?: { prompt: string; answer: string };
   used_sources?: number;
+  used_exam_sample?: boolean;
 }
 
-const MODES: { id: Mode; icon: string; label: string; desc: string }[] = [
-  { id: 'exam', icon: '🩺', label: 'Examen', desc: 'Viñetas y trampas estilo profesor' },
-  { id: 'career', icon: '💼', label: 'Carrera', desc: 'Entrevista técnica y debugging' },
-  { id: 'hobby', icon: '🎨', label: 'Hobby', desc: 'Uso práctico del mundo real' },
-];
+interface Props {
+  course: Course | null;
+  initialTopic?: string;
+}
 
-const CHIPS = [
+const DEFAULT_CHIPS = [
   'SQL window functions',
   'Insuficiencia cardiaca',
   'Italiano: passato prossimo',
-  'React hooks',
+  'dbt modelos incrementales',
 ];
 
-export default function Duel() {
-  const [mode, setMode] = useState<Mode>('career');
-  const [topic, setTopic] = useState('SQL window functions');
+export default function Duel({ course, initialTopic }: Props) {
+  const [mode, setMode] = useState<Mode>(course?.mode || 'career');
+  const [topic, setTopic] = useState(
+    initialTopic || course?.pillars?.[0]?.starter_topic || course?.pillars?.[0]?.name || 'SQL window functions'
+  );
   const [difficulty, setDifficulty] = useState<Difficulty>('normal');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +52,26 @@ export default function Duel() {
     errSum: 0,
   });
 
-  async function generateQuestion() {
-    if (!topic.trim()) {
-      setError('Escribe un tema o selecciona uno de los ejemplos.');
+  useEffect(() => {
+    if (course) setMode(course.mode);
+    if (initialTopic) {
+      setTopic(initialTopic);
+    } else if (course?.pillars?.[0]) {
+      setTopic(course.pillars[0].starter_topic || course.pillars[0].name);
+    }
+    setQ(null);
+    setSelected(null);
+    setHintsShown(0);
+    setConfidenceSet(false);
+  }, [course?.id, initialTopic]);
+
+  async function generateQuestion(overrideTopic?: string) {
+    const activeTopic = (overrideTopic ?? topic).trim();
+    if (!activeTopic) {
+      setError('Escribe un tema o selecciona uno de tus ejes de estudio.');
       return;
     }
+    if (overrideTopic) setTopic(overrideTopic);
     setError(null);
     setLoading(true);
     setQ(null);
@@ -64,7 +81,13 @@ export default function Duel() {
     setConfidenceSet(false);
 
     const { data, error: err } = await supabase.functions.invoke('tutor', {
-      body: { topic: topic.trim(), mode, difficulty },
+      body: {
+        topic: activeTopic,
+        mode,
+        difficulty,
+        course_id: course?.id || null,
+        course_title: course?.title || '',
+      },
     });
 
     setLoading(false);
@@ -93,6 +116,7 @@ export default function Duel() {
 
     setSaving(true);
     await supabase.from('attempts').insert({
+      course_id: course?.id || null,
       topic: topic.trim(),
       mode,
       question: q.question,
@@ -103,6 +127,7 @@ export default function Duel() {
 
     if (!correct && q.card?.prompt && q.card?.answer) {
       await supabase.from('cards').insert({
+        course_id: course?.id || null,
         topic: topic.trim(),
         prompt: q.card.prompt,
         answer: q.card.answer,
@@ -118,6 +143,11 @@ export default function Duel() {
 
   const answered = selected !== null;
   const isCorrect = answered && q ? selected === q.correct_index : false;
+
+  const chips =
+    course?.pillars && course.pillars.length > 0
+      ? course.pillars.map((p) => p.starter_topic || p.name)
+      : DEFAULT_CHIPS;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -137,43 +167,18 @@ export default function Duel() {
       )}
 
       <div className="card">
-        <div className="mode-grid">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={`mode-card ${mode === m.id ? 'selected' : ''}`}
-              onClick={() => setMode(m.id)}
-            >
-              <div className="mode-title">
-                {m.icon} {m.label}
-              </div>
-              <div className="mode-desc">{m.desc}</div>
-            </button>
-          ))}
-        </div>
-
-        <input
-          className="input"
-          placeholder="¿Qué tema quieres poner a prueba hoy? (ej. SQL window functions)"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !loading) generateQuestion();
-          }}
-        />
-
-        <div className="chips">
-          {CHIPS.map((c) => (
-            <button key={c} type="button" className="chip" onClick={() => setTopic(c)}>
-              {c}
-            </button>
-          ))}
-        </div>
-
-        <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+          <div>
+            <strong style={{ fontSize: '1.02rem' }}>
+              ⚔️ Entrenamiento con preguntas trampa
+            </strong>
+            <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+              {course
+                ? `Curso activo: ${course.title} · elige un eje o escribe cualquier tema`
+                : 'Elige un tema para poner a prueba tu criterio real'}
+            </div>
+          </div>
           <div className="row">
-            <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>Dificultad:</span>
             <button
               type="button"
               className={`btn btn-sm ${difficulty === 'normal' ? 'btn-primary' : ''}`}
@@ -189,16 +194,42 @@ export default function Duel() {
               Difícil 🔥
             </button>
           </div>
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={generateQuestion}
-            disabled={loading}
-          >
-            {loading ? 'Tu tutor está leyendo tus fuentes…' : '⚔️ Lánzame una pregunta trampa'}
-          </button>
         </div>
+
+        <input
+          className="input"
+          placeholder="Escribe el tema o eje a practicar..."
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !loading) generateQuestion();
+          }}
+        />
+
+        <div className="chips">
+          {chips.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`chip ${topic === c ? 'active' : ''}`}
+              onClick={() => setTopic(c)}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ width: '100%' }}
+          onClick={() => generateQuestion()}
+          disabled={loading}
+        >
+          {loading
+            ? 'Tu tutor está revisando tus contenidos y diseñando la trampa…'
+            : '⚔️ Lánzame una pregunta trampa'}
+        </button>
 
         {error && <div className="alert alert-error">{error}</div>}
       </div>
@@ -207,19 +238,23 @@ export default function Duel() {
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <div className="row">
-              <span className="badge badge-accent">Bloom: {q.bloom || 'analyze'}</span>
+              <span className="badge badge-accent">Nivel: {q.bloom || 'analyze'}</span>
+              {q.used_exam_sample && (
+                <span className="badge badge-warn">🎯 Calibrado a examen muestra del profe</span>
+              )}
               {q.used_sources && q.used_sources > 0 ? (
-                <span className="badge badge-warn">
-                  📎 basada en {q.used_sources} {q.used_sources === 1 ? 'fragmento' : 'fragmentos'}
+                <span className="badge">
+                  📂 Basada en {q.used_sources}{' '}
+                  {q.used_sources === 1 ? 'contenido tuyo' : 'contenidos tuyos'}
                 </span>
               ) : (
-                <span className="badge">Sin fuentes subidas (conocimiento general)</span>
+                <span className="badge">Conocimiento base del temario</span>
               )}
             </div>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => setHintsShown((h) => Math.min((q.hints?.length || 5), h + 1))}
+              onClick={() => setHintsShown((h) => Math.min(q.hints?.length || 5, h + 1))}
               disabled={answered || hintsShown >= (q.hints?.length || 5)}
             >
               💡 Pedir pista ({hintsShown}/{q.hints?.length || 5})
@@ -241,7 +276,7 @@ export default function Duel() {
           <div className={`slider-box ${confidenceSet ? 'ready' : ''}`}>
             <div className="slider-header">
               <span>
-                🎯 ¿Qué tan seguro estás?{' '}
+                🎯 ¿Qué tan seguro estás de tu respuesta?{' '}
                 {!confidenceSet && (
                   <span style={{ color: 'var(--warn)', fontWeight: 500, fontSize: '0.82rem' }}>
                     (mueve el slider para desbloquear opciones)
@@ -290,26 +325,28 @@ export default function Duel() {
           {answered && (
             <div className={`result-panel ${isCorrect ? 'ok' : 'fail'}`}>
               <div style={{ fontSize: '1.08rem', fontWeight: 700, marginBottom: 6 }}>
-                {isCorrect ? '✅ ¡Correcto!' : '❌ Respuesta incorrecta'}
+                {isCorrect ? '✅ ¡Correcto!' : '❌ Caíste en la trampa'}
               </div>
 
               {!isCorrect && confidence >= 70 && (
                 <div className="trap-callout">
-                  <strong>🪤 Caíste en la trampa con {confidence}% de confianza.</strong> Se creó
-                  automáticamente una tarjeta SM-2 para reforzar este concepto.
+                  <strong>🪤 Alerta de sobreconfianza ({confidence}%):</strong> creías dominarlo,
+                  pero esta es justo la trampa que cuesta puntos. Creamos una tarjeta de repaso
+                  automática.
                 </div>
               )}
 
               {!isCorrect && confidence < 70 && (
                 <div style={{ fontSize: '0.88rem', color: 'var(--warn)', marginBottom: 8 }}>
-                  Buen instinto al no sobre-apostar ({confidence}%). Guardamos una tarjeta SM-2 para
-                  que lo domines.
+                  Buen criterio al no apostar de más ({confidence}%). Guardamos una tarjeta de
+                  repaso para cerrarlo.
                 </div>
               )}
 
               {isCorrect && confidence < 40 && (
                 <div className="alert alert-ok" style={{ marginTop: 0, marginBottom: 10 }}>
-                  ✨ Sabías más de lo que creías ({confidence}% de confianza). ¡Sube esa seguridad!
+                  ✨ Sabías más de lo que creías ({confidence}% de confianza). ¡Confía más en tu
+                  razonamiento!
                 </div>
               )}
 
@@ -322,18 +359,18 @@ export default function Duel() {
 
               {q.citations && q.citations.length > 0 && (
                 <p style={{ margin: '8px 0 0', fontSize: '0.84rem', color: 'var(--accent)' }}>
-                  📎 <strong>Fuentes citadas:</strong> {q.citations.join(' · ')}
+                  📎 <strong>Basado en tus contenidos:</strong> {q.citations.join(' · ')}
                 </p>
               )}
 
               <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                  {saving ? 'Guardando intento en Supabase…' : '✓ Guardado en Postgres'}
+                  {saving ? 'Actualizando tu progreso…' : '✓ Progreso y Skill Map actualizados'}
                 </span>
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={generateQuestion}
+                  onClick={() => generateQuestion()}
                   disabled={loading}
                 >
                   Siguiente pregunta →

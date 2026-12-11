@@ -1,17 +1,30 @@
 import { useEffect, useState, FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import { supabase } from './lib/supabase';
+import { Course, OnboardingPreset } from './types';
 import AuthGate from './components/AuthGate';
+import Onboarding from './components/Onboarding';
+import PlanView from './components/PlanView';
 import Duel from './components/Duel';
 import Sources from './components/Sources';
 import Progress from './components/Progress';
 
-type Tab = 'duel' | 'sources' | 'progress';
+type Tab = 'plan' | 'duel' | 'sources' | 'progress';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState<Tab>('duel');
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(false);
+  const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
+  const [creatingCourse, setCreatingCourse] = useState(false);
+  const [pendingPreset, setPendingPreset] = useState<OnboardingPreset | null>(null);
+
+  const [tab, setTab] = useState<Tab>('plan');
+  const [duelTopic, setDuelTopic] = useState<string | undefined>(undefined);
 
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [upEmail, setUpEmail] = useState('');
@@ -32,6 +45,30 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  async function loadCourses() {
+    setLoadingCourses(true);
+    const { data } = await supabase
+      .from('courses')
+      .select('*')
+      .order('created_at', { ascending: false });
+    const list = (data as Course[]) || [];
+    setCourses(list);
+    if (list.length > 0 && !activeCourseId) {
+      setActiveCourseId(list[0].id);
+    }
+    setLoadingCourses(false);
+  }
+
+  useEffect(() => {
+    if (session) {
+      loadCourses();
+    } else {
+      setCourses([]);
+      setActiveCourseId(null);
+      setCreatingCourse(false);
+    }
+  }, [session?.user?.id]);
+
   async function handleUpgrade(e: FormEvent) {
     e.preventDefault();
     setUpMsg(null);
@@ -41,29 +78,51 @@ export default function App() {
     if (error) {
       setUpMsg({ ok: false, text: error.message });
     } else {
-      setUpMsg({ ok: true, text: '✓ ¡Cuenta vinculada! Tu progreso y fuentes ya están a salvo.' });
+      setUpMsg({ ok: true, text: '✓ ¡Cuenta vinculada! Todos tus cursos y contenidos están guardados.' });
       setShowUpgrade(false);
       setUpEmail('');
       setUpPass('');
     }
   }
 
+  function handleCourseCreated(course: Course) {
+    setCourses((prev) => [course, ...prev]);
+    setActiveCourseId(course.id);
+    setCreatingCourse(false);
+    setPendingPreset(null);
+    setTab('plan');
+  }
+
+  function handlePracticePillar(topic: string) {
+    setDuelTopic(topic);
+    setTab('duel');
+  }
+
+  const activeCourse = courses.find((c) => c.id === activeCourseId) || courses[0] || null;
+  const showOnboarding = !loadingCourses && (creatingCourse || courses.length === 0);
+
   if (checking) {
     return (
       <div className="app-shell" style={{ justifyContent: 'center', alignItems: 'center' }}>
         <span style={{ color: 'var(--muted)' }}>Cargando Mastery Duel…</span>
+        <Analytics />
+        <SpeedInsights />
       </div>
     );
   }
 
   if (!session) {
     return (
-      <div className="app-shell">
-        <AuthGate />
-        <footer className="footer">
-          Hecho con Supabase Auth · Edge Functions · pgvector + Claude
-        </footer>
-      </div>
+      <>
+        <AuthGate
+          onSelectPresetBeforeAuth={(preset) => {
+            setPendingPreset(preset);
+            setCreatingCourse(true);
+          }}
+        />
+        <Analytics />
+        <SpeedInsights />
+      </>
     );
   }
 
@@ -71,7 +130,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <header className="header">
+      <header className="nav" style={{ marginBottom: 12 }}>
         <div className="brand">
           <span className="brand-icon">MD</span>
           <span>Mastery Duel</span>
@@ -130,45 +189,107 @@ export default function App() {
       {upMsg && (
         <div
           className={`alert ${upMsg.ok ? 'alert-ok' : 'alert-error'}`}
-          style={{ marginTop: 0, marginBottom: 14 }}
+          style={{ marginTop: 0, marginBottom: 12 }}
         >
           {upMsg.text}
         </div>
       )}
 
-      <nav className="tabs">
+      {/* MULTI-COURSE BAR */}
+      <div className="course-bar">
+        {courses.map((c) => {
+          const icon = c.mode === 'exam' ? '🎓' : c.mode === 'career' ? '💼' : '🌱';
+          return (
+            <button
+              key={c.id}
+              type="button"
+              className={`course-pill ${!showOnboarding && activeCourse?.id === c.id ? 'active' : ''}`}
+              onClick={() => {
+                setActiveCourseId(c.id);
+                setCreatingCourse(false);
+                setDuelTopic(undefined);
+              }}
+            >
+              <span>{icon}</span>
+              <span>{c.title}</span>
+            </button>
+          );
+        })}
         <button
           type="button"
-          className={`tab ${tab === 'duel' ? 'active' : ''}`}
-          onClick={() => setTab('duel')}
+          className={`course-pill course-pill-add ${showOnboarding ? 'active' : ''}`}
+          onClick={() => {
+            setPendingPreset(null);
+            setCreatingCourse(true);
+          }}
         >
-          ⚔️ Duelo
+          + Nuevo curso
         </button>
-        <button
-          type="button"
-          className={`tab ${tab === 'sources' ? 'active' : ''}`}
-          onClick={() => setTab('sources')}
-        >
-          📚 Fuentes
-        </button>
-        <button
-          type="button"
-          className={`tab ${tab === 'progress' ? 'active' : ''}`}
-          onClick={() => setTab('progress')}
-        >
-          📈 Progreso
-        </button>
-      </nav>
+      </div>
 
-      <main>
-        {tab === 'duel' && <Duel />}
-        {tab === 'sources' && <Sources />}
-        {tab === 'progress' && <Progress />}
-      </main>
+      {loadingCourses ? (
+        <div className="card">Cargando tus cursos…</div>
+      ) : showOnboarding ? (
+        <Onboarding
+          initialPreset={pendingPreset}
+          canCancel={courses.length > 0}
+          onCancel={() => setCreatingCourse(false)}
+          onCreated={handleCourseCreated}
+        />
+      ) : (
+        <>
+          <nav className="tabs">
+            <button
+              type="button"
+              className={`tab ${tab === 'plan' ? 'active' : ''}`}
+              onClick={() => setTab('plan')}
+            >
+              🗺️ Plan y Ejes
+            </button>
+            <button
+              type="button"
+              className={`tab ${tab === 'duel' ? 'active' : ''}`}
+              onClick={() => setTab('duel')}
+            >
+              ⚔️ Preguntas Trampa
+            </button>
+            <button
+              type="button"
+              className={`tab ${tab === 'sources' ? 'active' : ''}`}
+              onClick={() => setTab('sources')}
+            >
+              📂 Contenidos y Exámenes
+            </button>
+            <button
+              type="button"
+              className={`tab ${tab === 'progress' ? 'active' : ''}`}
+              onClick={() => setTab('progress')}
+            >
+              📈 Progreso
+            </button>
+          </nav>
+
+          <main>
+            {tab === 'plan' && activeCourse && (
+              <PlanView
+                course={activeCourse}
+                onPracticePillar={handlePracticePillar}
+                onGoToContents={() => setTab('sources')}
+              />
+            )}
+            {tab === 'duel' && <Duel course={activeCourse} initialTopic={duelTopic} />}
+            {tab === 'sources' && <Sources course={activeCourse} />}
+            {tab === 'progress' && <Progress course={activeCourse} />}
+          </main>
+        </>
+      )}
 
       <footer className="footer">
-        Hecho con Supabase Auth · Edge Functions · pgvector + Claude
+        Mastery Duel · Supabase Auth · Edge Functions · pgvector · Firecrawl · Claude Sonnet 5.5 ·
+        Vercel
       </footer>
+      <Analytics />
+      <SpeedInsights />
     </div>
   );
 }
