@@ -1,0 +1,7 @@
+project_id = "zbjrksgvjkyekyciyppq"
+
+[functions.tutor]
+verify_jwt = true
+
+[functions.ingest]
+verify_jwt = true

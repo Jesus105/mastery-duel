@@ -1,0 +1,114 @@
+import { cors, json } from "../_shared/cors.ts";
+import { embed } from "../_shared/embed.ts";
+import { userClient } from "../_shared/client.ts";
+
+const SYSTEM = `Eres un tutor adaptativo 1:1 experto en evaluación rigurosa y ciencia del aprendizaje.
+Tu tarea es escribir UNA sola pregunta de opción múltiple tipo "trampa" (calibrada para exponer conceptos erróneos reales, nunca trivia memorística).
+
+Reglas por modo:
+- exam: estilo examen difícil de profesor (viñetas clínicas/académicas, enunciados negativos o matices sutiles, trampas clásicas de cátedra).
+- career: entrevista técnica realista (escenario de producción, debugging, arquitectura, trade-offs, casos límite).
+- hobby: situación práctica del mundo real (conversación natural, errores típicos de falsos amigos o uso cotidiano).
+
+Reglas pedagógicas obligatorias:
+1. Nivel Bloom mínimo: apply o analyze (o evaluate).
+2. Exactamente 4 opciones; el distractor más tentador debe encarnar un error conceptual frecuente y plausible.
+3. Si recibes FUENTES del usuario, fundamenta la pregunta EXCLUSIVAMENTE en esas fuentes y cita los títulos exactos en "citations". Si no hay fuentes, usa conocimiento sólido del tema y deja "citations": [].
+4. Construye "hints" como una escalera de exactamente 5 pistas progresivas. NUNCA reveles la respuesta correcta en las pistas 1 a 4:
+   - Pista 1: activar conocimiento previo o señalar la pista clave del enunciado.
+   - Pista 2: empujón conceptual sobre el principio subyacente.
+   - Pista 3: pista estructural que ayuda a descartar un distractor tentador.
+   - Pista 4: paso intermedio casi resuelto (sin nombrar la opción final).
+   - Pista 5: recorrido completo paso a paso (walkthrough) que lleva a la solución.
+5. Responde en español natural, introduciendo términos técnicos canónicos en forma bilingüe la primera vez que aparezcan (ej. "función de ventana (window function)").
+6. Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown ni texto extra) con este esquema exacto:
+{
+  "question": "string",
+  "options": ["string", "string", "string", "string"],
+  "correct_index": 0,
+  "bloom": "apply | analyze | evaluate",
+  "trap": "por qué la opción más tentadora es una trampa",
+  "hints": ["pista 1", "pista 2", "pista 3", "pista 4", "pista 5"],
+  "explanation": "explicación clara y concisa de la respuesta correcta",
+  "citations": ["título exacto de la fuente usada"],
+  "card": {
+    "prompt": "pregunta concisa de recuperación activa para tarjeta SM-2",
+    "answer": "respuesta concreta para la tarjeta SM-2"
+  }
+}`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: cors });
+  }
+
+  try {
+    const body = await req.json();
+    const topic = typeof body.topic === "string" ? body.topic.trim() : "";
+    const mode = body.mode || "career";
+    const difficulty = body.difficulty || "normal";
+
+    if (!topic) {
+      return json({ error: "Escribe un tema para generar la pregunta." }, 400);
+    }
+
+    const emb = await embed(topic);
+    const supabase = userClient(req);
+    const { data: ctx } = await supabase.rpc("match_chunks", {
+      query_embedding: emb,
+      match_count: 6,
+    });
+
+    const filtered = Array.isArray(ctx)
+      ? ctx.filter((row: { similarity?: number }) => (row.similarity ?? 0) > 0.2)
+      : [];
+
+    const context = filtered
+      .map(
+        (row: { source_title: string; content: string }) =>
+          `[Fuente: ${row.source_title}]\n${row.content}`
+      )
+      .join("\n\n---\n\n");
+
+    const userMsg = `Modo: ${mode}\nTema: ${topic}\nDificultad: ${difficulty}\n\nFUENTES:\n${
+      context || "(sin fuentes: usa conocimiento general y deja citations vacío)"
+    }`;
+
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) {
+      return json({ error: "Falta configurar ANTHROPIC_API_KEY en los secrets de Supabase." }, 500);
+    }
+
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5",
+        max_tokens: 1800,
+        system: SYSTEM,
+        messages: [{ role: "user", content: userMsg }],
+      }),
+    });
+
+    if (!r.ok) {
+      return json({ error: `Anthropic ${r.status}: ${await r.text()}` }, 502);
+    }
+
+    const data = await r.json();
+    const text: string = data?.content?.[0]?.text ?? "";
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start === -1 || end === -1) {
+      return json({ error: "El modelo no devolvió un JSON válido." }, 502);
+    }
+
+    const q = JSON.parse(text.slice(start, end + 1));
+    return json({ ...q, used_sources: filtered.length });
+  } catch (e) {
+    return json({ error: String(e) }, 500);
+  }
+});
