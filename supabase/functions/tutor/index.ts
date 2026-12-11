@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5",
-        max_tokens: 1800,
+        max_tokens: 2400,
         system: SYSTEM,
         messages: [{ role: "user", content: userMsg }],
       }),
@@ -99,11 +99,25 @@ Deno.serve(async (req) => {
     }
 
     const data = await r.json();
-    const text: string = data?.content?.[0]?.text ?? "";
+    const blocks = Array.isArray(data?.content) ? data.content : [];
+    const text: string = blocks
+      .filter((b: { type?: string; text?: string }) => b?.type === "text" && typeof b.text === "string")
+      .map((b: { text: string }) => b.text)
+      .join("\n");
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
     if (start === -1 || end === -1) {
-      return json({ error: "El modelo no devolvió un JSON válido." }, 502);
+      return json(
+        {
+          error: "El modelo no devolvió un JSON válido.",
+          debug: {
+            blockTypes: blocks.map((b: { type?: string }) => b?.type),
+            stopReason: data?.stop_reason,
+            preview: text.slice(0, 200),
+          },
+        },
+        502
+      );
     }
 
     const q = JSON.parse(text.slice(start, end + 1));
