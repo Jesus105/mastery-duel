@@ -79,20 +79,34 @@ Deno.serve(async (req) => {
       return json({ error: "Falta configurar ANTHROPIC_API_KEY en los secrets de Supabase." }, 500);
     }
 
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5",
-        max_tokens: 2400,
+    const model = Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5";
+    const callAnthropic = (payload: Record<string, unknown>) =>
+      fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+    let r = await callAnthropic({
+      model,
+      max_tokens: 2500,
+      thinking: { type: "disabled" },
+      system: SYSTEM,
+      messages: [{ role: "user", content: userMsg }],
+    });
+
+    if (r.status === 400) {
+      r = await callAnthropic({
+        model,
+        max_tokens: 8000,
         system: SYSTEM,
         messages: [{ role: "user", content: userMsg }],
-      }),
-    });
+      });
+    }
 
     if (!r.ok) {
       return json({ error: `Anthropic ${r.status}: ${await r.text()}` }, 502);
