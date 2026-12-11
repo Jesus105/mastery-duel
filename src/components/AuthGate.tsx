@@ -47,8 +47,8 @@ export default function AuthGate({ onSelectPresetBeforeAuth }: Props) {
     <div className="landing-shell">
       <nav className="nav">
         <div className="brand">
-          <span className="brand-icon">MD</span>
-          <span>Mastery Duel</span>
+          <span className="brand-icon">AL</span>
+          <span>Aprende lo que sea</span>
         </div>
         <div className="header-right">
           <button

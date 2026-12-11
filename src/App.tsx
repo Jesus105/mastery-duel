@@ -104,7 +104,7 @@ export default function App() {
   if (checking) {
     return (
       <div className="app-shell" style={{ justifyContent: 'center', alignItems: 'center' }}>
-        <span style={{ color: 'var(--muted)' }}>Cargando Mastery Duel…</span>
+        <span style={{ color: 'var(--muted)' }}>Cargando Aprende lo que sea…</span>
         <Analytics />
         <SpeedInsights />
       </div>
@@ -132,8 +132,8 @@ export default function App() {
     <div className="app-shell">
       <header className="nav" style={{ marginBottom: 12 }}>
         <div className="brand">
-          <span className="brand-icon">MD</span>
-          <span>Mastery Duel</span>
+          <span className="brand-icon">AL</span>
+          <span>Aprende lo que sea</span>
         </div>
 
         <div className="header-right">
@@ -285,7 +285,7 @@ export default function App() {
       )}
 
       <footer className="footer">
-        Mastery Duel · Supabase Auth · Edge Functions · pgvector · Firecrawl · Claude Sonnet 5.5 ·
+        Aprende lo que sea · Supabase Auth · Edge Functions · pgvector · Firecrawl · Claude Sonnet 5.5 ·
         Vercel
       </footer>
       <Analytics />
