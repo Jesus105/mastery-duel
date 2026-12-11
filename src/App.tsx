@@ -7,11 +7,12 @@ import { Course, OnboardingPreset } from './types';
 import AuthGate from './components/AuthGate';
 import Onboarding from './components/Onboarding';
 import PlanView from './components/PlanView';
+import LessonView from './components/LessonView';
 import Duel from './components/Duel';
 import Sources from './components/Sources';
 import Progress from './components/Progress';
 
-type Tab = 'plan' | 'duel' | 'sources' | 'progress';
+type Tab = 'plan' | 'learn' | 'duel' | 'sources' | 'progress';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -91,6 +92,11 @@ export default function App() {
     setCreatingCourse(false);
     setPendingPreset(null);
     setTab('plan');
+  }
+
+  function handleLearnPillar(topic: string) {
+    setDuelTopic(topic);
+    setTab('learn');
   }
 
   function handlePracticePillar(topic: string) {
@@ -248,6 +254,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              className={`tab ${tab === 'learn' ? 'active' : ''}`}
+              onClick={() => setTab('learn')}
+            >
+              📖 Aprender
+            </button>
+            <button
+              type="button"
               className={`tab ${tab === 'duel' ? 'active' : ''}`}
               onClick={() => setTab('duel')}
             >
@@ -273,8 +286,16 @@ export default function App() {
             {tab === 'plan' && activeCourse && (
               <PlanView
                 course={activeCourse}
+                onLearnPillar={handleLearnPillar}
                 onPracticePillar={handlePracticePillar}
                 onGoToContents={() => setTab('sources')}
+              />
+            )}
+            {tab === 'learn' && (
+              <LessonView
+                course={activeCourse}
+                initialTopic={duelTopic}
+                onGoToDuel={handlePracticePillar}
               />
             )}
             {tab === 'duel' && <Duel course={activeCourse} initialTopic={duelTopic} />}

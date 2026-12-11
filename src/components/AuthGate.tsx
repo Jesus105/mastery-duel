@@ -93,7 +93,7 @@ export default function AuthGate({ onSelectPresetBeforeAuth }: Props) {
           <div className="hero-actions">
             <button
               type="button"
-              className="btn btn-primary btn-lg"
+              className="btn btn-primary btn-lg btn-duo"
               onClick={() => handleGuest()}
               disabled={loading !== null}
             >
@@ -233,9 +233,10 @@ export default function AuthGate({ onSelectPresetBeforeAuth }: Props) {
           </div>
           <div className="step-card">
             <div className="step-num">4</div>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>Calibra y domina</div>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>Aprende y calibra</div>
             <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-              Preguntas trampa, 5 pistas progresivas, Skill Map 0–5 y repaso espaciado automático.
+              Micro-lecciones interactivas estilo Duolingo (+30 XP), preguntas trampa, 5 pistas y
+              repaso inteligente.
             </div>
           </div>
         </div>

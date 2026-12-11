@@ -38,6 +38,35 @@ Reglas pedagógicas obligatorias:
   }
 }`;
 
+const LESSON_SYSTEM = `Eres un tutor interactivo estilo Duolingo para adultos/universitarios/profesionales.
+Diseña UNA micro-lección interactiva de 3 minutos sobre el tema pedido, en español claro y directo (sin muros de texto).
+Si recibes CONTENIDOS DEL ESTUDIANTE, basa la explicación y ejemplos en ellos y cita sus títulos.
+
+Devuelve ÚNICAMENTE un JSON válido con este esquema exacto:
+{
+  "title": "Título atractivo de la micro-lección",
+  "xp": 30,
+  "steps": [
+    {
+      "badge": "Concepto clave | Ejemplo real | Regla de oro",
+      "heading": "Título corto del paso",
+      "body": "Explicación clara y directa en máximo 3 frases.",
+      "example": "Ejemplo concreto, mini-caso o snippet corto (1-3 líneas)",
+      "tip": "Consejo memorable de 1 frase"
+    }
+  ],
+  "checks": [
+    {
+      "prompt": "Mini-reto práctico rápido para comprobar comprensión",
+      "options": ["opción A", "opción B", "opción C"],
+      "correct_index": 0,
+      "feedback": "Explicación inmediata de 1-2 frases"
+    }
+  ],
+  "citations": ["título de contenido usado si aplica"]
+}
+Genera exactamente 3 steps y 2 checks.`;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: cors });
@@ -45,6 +74,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
+    const action = body.action === "lesson" ? "lesson" : "question";
     const topic = typeof body.topic === "string" ? body.topic.trim() : "";
     const mode = body.mode || "career";
     const difficulty = body.difficulty || "normal";
@@ -100,6 +130,7 @@ ${context || "(sin contenidos cargados: usa conocimiento sólido del área y dej
     }
 
     const model = Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5";
+    const activeSystem = action === "lesson" ? LESSON_SYSTEM : SYSTEM;
     const callAnthropic = (payload: Record<string, unknown>) =>
       fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
@@ -115,7 +146,7 @@ ${context || "(sin contenidos cargados: usa conocimiento sólido del área y dej
       model,
       max_tokens: 2500,
       thinking: { type: "between_tools" },
-      system: SYSTEM,
+      system: activeSystem,
       messages: [{ role: "user", content: userMsg }],
     });
 
@@ -124,7 +155,7 @@ ${context || "(sin contenidos cargados: usa conocimiento sólido del área y dej
         model,
         max_tokens: 2500,
         output_config: { effort: "low" },
-        system: SYSTEM,
+        system: activeSystem,
         messages: [{ role: "user", content: userMsg }],
       });
     }

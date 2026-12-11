@@ -5,11 +5,17 @@ import { AttemptRow, computeScores, renderBar } from '../lib/scoring';
 
 interface Props {
   course: Course;
+  onLearnPillar: (topic: string) => void;
   onPracticePillar: (topic: string) => void;
   onGoToContents: () => void;
 }
 
-export default function PlanView({ course, onPracticePillar, onGoToContents }: Props) {
+export default function PlanView({
+  course,
+  onLearnPillar,
+  onPracticePillar,
+  onGoToContents,
+}: Props) {
   const [attempts, setAttempts] = useState<AttemptRow[]>([]);
   const [examSampleCount, setExamSampleCount] = useState(0);
   const [materialCount, setMaterialCount] = useState(0);
@@ -161,14 +167,24 @@ export default function PlanView({ course, onPracticePillar, onGoToContents }: P
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ marginTop: 'auto' }}
-                  onClick={() => onPracticePillar(p.starter_topic || p.name)}
-                >
-                  ⚔️ Practicar este eje →
-                </button>
+                <div className="row" style={{ marginTop: 'auto' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm btn-duo"
+                    style={{ flex: 1 }}
+                    onClick={() => onLearnPillar(p.starter_topic || p.name)}
+                  >
+                    📖 Aprender (3m)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ flex: 1 }}
+                    onClick={() => onPracticePillar(p.starter_topic || p.name)}
+                  >
+                    ⚔️ Trampa
+                  </button>
+                </div>
               </div>
             );
           })}

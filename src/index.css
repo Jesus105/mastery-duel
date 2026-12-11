@@ -883,3 +883,51 @@ a:hover {
   display: inline-block;
   box-shadow: 0 0 10px var(--accent);
 }
+
+/* Duolingo-style micro-lessons & tactile polish */
+.btn-duo {
+  box-shadow: 0 4px 0 #1f9d63, 0 8px 22px rgba(62, 207, 142, 0.22);
+}
+.btn-duo:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #1f9d63;
+}
+.duo-progress-track {
+  height: 11px;
+  background: #0b0f16;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.duo-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3ecf8e, #22d3ee);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.lesson-slide {
+  padding-top: 4px;
+}
+.lesson-example {
+  background: #0b0f16;
+  border: 1px solid var(--border-bright);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 13px 15px;
+  font-size: 0.92rem;
+  color: #e2e8f0;
+  margin-bottom: 12px;
+}
+.lesson-tip {
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 0.89rem;
+  color: #fef3c7;
+}
+.lesson-complete {
+  text-align: center;
+  padding: 20px 10px;
+}
